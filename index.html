@@ -349,6 +349,14 @@ table.dt th.locc:not(:has(.aan)){padding-left:10px!important;padding-right:10px!
 /* Zakelijk / Privé / Actie: zelfde frisse stijl als Kassen */
 #tB th,#tB td,#tP th,#tP td,#actie th,#actie td{border:1px solid #000;padding:6px 9px;vertical-align:middle}
 #tB td .wl > span:first-child,#tP td .wl > span:first-child,#actie td .wl > span:first-child{font-weight:700}
+.dkw{float:right;margin-left:10px;display:inline-flex;gap:3px}
+.dkb{display:inline-block;min-width:22px;padding:0 5px;border-radius:5px;font-size:11px;font-weight:700;line-height:17px;text-align:center;border:1px solid transparent;vertical-align:1px}
+.dk-a{background:#e3f1e6;color:#1d6b35;border-color:#9ccaa8}
+.dk-ae{background:#e3ecfb;color:#1a4fa8;border-color:#9fb8e6}
+.dk-i{background:#fdeedd;color:#a55a00;border-color:#f0c28c}
+.dk-x{background:#eee;color:#444;border-color:#bbb}
+#dkLegenda{font-size:13px;margin-top:8px;color:#333;display:flex;flex-wrap:wrap;align-items:center;gap:4px}
+table.dt td.soortc .dkw{margin-right:4px}
 </style>
 <link rel="icon" type="image/png" sizes="32x32" href="icon-32.png">
 <link rel="apple-touch-icon" href="icon-180.png">
@@ -359,7 +367,7 @@ table.dt th.locc:not(:has(.aan)){padding-left:10px!important;padding-right:10px!
 <header>
   <span class="dot"></span>
   <h1>Verzekeringen overzicht</h1>
-  <span class="versie" title="Versie">v1.74</span>
+  <span class="versie" title="Versie">v1.75</span>
   <div class="user" id="user" hidden>
     <button class="btn" id="editBtn" hidden title="Wijzigen, toevoegen en verwijderen aan/uit">✏️ Bewerken</button>
     <button class="btn" id="histBtn" hidden title="Wie heeft wat gewijzigd">🕘 Geschiedenis</button>
@@ -451,7 +459,7 @@ table.dt th.locc:not(:has(.aan)){padding-left:10px!important;padding-right:10px!
       </div><div class="dtknop"><button type="button" class="btn klein" id="xlsBtn" title="Zet de tabel die je ziet in een Excel-bestand">📊 Excel</button> <button type="button" class="btn klein" id="sheetBtn" title="Invullen zoals in Excel: kopiëren, plakken en slepen">📋 Spreadsheet</button> <button type="button" class="btn klein" id="docBtn" title="Maak een overzicht zoals de polis, om af te drukken of als PDF te bewaren">📄 Polisdocument</button> <button type="button" class="btn klein" id="dtPrint">🖨 Afdrukken / PDF</button> <button hidden type="button" class="btn klein" id="dtStd">↺ Standaard</button></div></div>
     </div>
     <div class="tools"><input type="search" id="dtZoek" placeholder="Filter: zoek object, soort, opmerking…"><button type="button" class="btn klein" id="dtOpen">▼ Alles open</button><button type="button" class="btn klein" id="dtDicht">▶ Alles dicht</button><button class="btn add" data-add="bez">+ Object toevoegen</button></div>
-    <div class="card tw"><div id="dtFiltInfo" class="muted" style="font-size:13px;margin-bottom:6px"></div><table id="dtTab" class="piv dt"></table></div>
+    <div class="card tw"><div id="dtFiltInfo" class="muted" style="font-size:13px;margin-bottom:6px"></div><table id="dtTab" class="piv dt"></table><div id="dkLegenda"></div></div>
   </section>
 
   <section id="tijd">
@@ -1147,6 +1155,29 @@ const DT_FVELDEN = ['jaar','loc','afd','sub','eenh','dekking'];
 const dtFiltOk = x => dtJaarOk(x) && (!DT.filt || Object.entries(DT.filt).filter(([k])=>DT_VELDEN[k]).every(([k,uit])=>!uit.length || !uit.includes(DT_VELDEN[k].g(x))));
 const dtZoekOk = x => { const t=$('dtZoek').value.toLowerCase(); return !t || [x.obj,x.sub,x.opm,locName(x.loc||''),afdNaam(x.afd)].join(' ').toLowerCase().includes(t); };
 let DTFOCUS = null, LFOCUS = null;
+// ---------- dekking zichtbaar maken ----------
+const DK_STD = { I:'Alleen schade door over- of onderspanning (I-dekking)' };
+const dkUitleg = c => (D.meta?.dekkingUitleg||{})[c] ?? DK_STD[c] ?? '';
+const dkKleur = c => c==='A'?'a':c==='AE'?'ae':/I/.test(c)?'i':'x';
+const dkCodes = items => [...new Set(items.map(x=>DT_VELDEN.dekking.g(x)))].sort();
+const dkBadges = items => `<span class="dkw">${dkCodes(items).map(c=>`<span class="dkb dk-${dkKleur(c)}" title="Dekking ${esc(c)}${dkUitleg(c)?': '+esc(dkUitleg(c)):''}">${esc(c)}</span>`).join('')}</span>`;
+function dkLegenda(items){
+  const C = dkCodes(items);
+  $('dkLegenda').innerHTML = !C.length ? '' : `<b>Dekking:</b> ` + C.map(c=>`<span class="dkb dk-${dkKleur(c)}">${esc(c)}</span> ${esc(dkUitleg(c)||'(nog geen uitleg)')}`).join(' &nbsp;·&nbsp; ')
+    + (BEHEER ? ` <button type="button" class="btn klein" id="dkEdit" title="Uitleg van de dekkingen invullen">✏️ uitleg</button>` : '');
+}
+$('dkLegenda').addEventListener('click', async e=>{
+  if(!e.target.closest('#dkEdit') || !BEHEER) return;
+  if(!EDIT){ await $('editBtn').onclick(); if(!EDIT) return; }
+  const C = dkCodes(D.bez), U = {...(D.meta?.dekkingUitleg||{})};
+  for(const c of C){
+    const v = prompt(`Wat betekent dekking ${c}?\n(Kijk in de polisvoorwaarden. Leeg laten = geen uitleg.)`, dkUitleg(c));
+    if(v===null) return;
+    U[c] = v.trim();
+  }
+  try{ await runTransaction(db, async tx => { tx.set(doc(db,'overzicht','meta'), {dekkingUitleg:U}, {merge:true}); }); D.meta = {...D.meta, dekkingUitleg:U}; toast('Uitleg opgeslagen ✔'); drawDT(); }
+  catch(err){ alert('Opslaan mislukt: '+err.message); }
+});
 const dtFocOk = x => (DTFOCUS==null || DT_VELDEN.sub.g(x)===DTFOCUS) && (LFOCUS==null || jaarNaast() || DT_VELDEN.loc.g(x)===LFOCUS);
 const focTekst = () => [DTFOCUS, LFOCUS!=null && !jaarNaast() ? LFOCUS : null].filter(x=>x!=null).join(' · ');
 function drawDT(){
@@ -1188,7 +1219,7 @@ function drawDT(){
   let h = '<thead>';
   for(let lvl=0; lvl<hrows; lvl++){
     h += '<tr>';
-    if(lvl===0) h += `<th rowspan="${hrows}" style="width:calc(${SW}ch + 30px);min-width:calc(${SW}ch + 30px);max-width:calc(${SW}ch + 30px)">Soort</th>` + (FOC ? `<th rowspan="${hrows}">Object</th>` : '');
+    if(lvl===0) h += `<th rowspan="${hrows}" style="width:calc(${SW}ch + 64px);min-width:calc(${SW}ch + 64px);max-width:calc(${SW}ch + 64px)">Soort</th>` + (FOC ? `<th rowspan="${hrows}">Object</th>` : '');
     if(lvl<nk){
       let i=0; while(i<keys.length){ let j=i; const pre=JSON.stringify(keys[i].slice(0,lvl+1)); while(j<keys.length && JSON.stringify(keys[j].slice(0,lvl+1))===pre) j++;
         const isLoc = KOL[lvl]==='loc', lab = keys[i][lvl];
@@ -1212,18 +1243,19 @@ function drawDT(){
   Object.keys(GS).sort(dtSort('sub')).forEach(v=>{
     const fS = x=>DT_VELDEN.sub.g(x)===v;
     if(!FOC){
-      h += `<tr class="d0"><td class="dtl soortc"><button type="button" class="stip" data-foc="${esc(v)}" title="Toon de objecten van ${esc(v)}"></button>${esc(v)}<span class="aantal">(${GS[v].length})</span></td>${rijCellen(GS[v], fS, v)}</tr>`;
+      h += `<tr class="d0"><td class="dtl soortc"><button type="button" class="stip" data-foc="${esc(v)}" title="Toon de objecten van ${esc(v)}"></button>${esc(v)}<span class="aantal">(${GS[v].length})</span>${dkBadges(GS[v])}</td>${rijCellen(GS[v], fS, v)}</tr>`;
     } else {
       const GO = {}; GS[v].forEach(x=>{ const o=DT_VELDEN.obj.g(x); (GO[o]=GO[o]||[]).push(x); });
       const on = Object.keys(GO).sort(dtSort('obj'));
       on.forEach((o,i)=>{
         const fO = x=>fS(x) && DT_VELDEN.obj.g(x)===o;
-        h += `<tr class="d1">${i===0?`<td class="dtl soortc" rowspan="${on.length}"><button type="button" class="stip aan" data-foc="" title="Terug naar alle soorten">×</button>${esc(v)}<span class="aantal">(${GS[v].length})</span></td>`:''}<td class="dtl">${esc(o)}<span class="aantal">(${GO[o].length})</span></td>${rijCellen(GO[o], fO, v+' – '+o)}</tr>`;
+        h += `<tr class="d1">${i===0?`<td class="dtl soortc" rowspan="${on.length}"><button type="button" class="stip aan" data-foc="" title="Terug naar alle soorten">×</button>${esc(v)}<span class="aantal">(${GS[v].length})</span></td>`:''}<td class="dtl">${esc(o)}<span class="aantal">(${GO[o].length})</span>${dkBadges(GO[o])}</td>${rijCellen(GO[o], fO, v+' – '+o)}</tr>`;
       });
     }
   });
   h += `</tbody><tfoot><tr class="tot"><td${FOC?' colspan="2"':''}>Totaal${FOC?' '+esc(DTFOCUS):''}${LFOC?' · '+esc(LFOCUS):''}</td>${rijCellen(r, ()=>true, 'Alles')}</tr></tfoot>`;
   $('dtTab').innerHTML = h;
+  dkLegenda(r);
   // filter-info
   const nf_ = Object.values(DT.filt||{}).reduce((a,u)=>a+u.length,0);
   const jt = !heeftJaren() ? '' : jaarNaast() ? 'Jaren naast elkaar' : dtJaar()==='alle' ? 'Alle jaren opgeteld' : 'Jaar '+dtJaar();
